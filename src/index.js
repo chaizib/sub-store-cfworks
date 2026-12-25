@@ -172,7 +172,9 @@ export default {
             // ?api=https://域名/密码 指定后端地址（密码路径即鉴权），绝不会自动连接。
             // 默认开启前端页面托管（可通过环境变量 SERVE_FRONTEND=false 关闭）
             const serveStatic = env.SERVE_FRONTEND !== 'false';
-            if (serveStatic && request.method === 'GET' && !pathname.startsWith('/api/') && !pathname.startsWith('/share/')) {
+            // 注意：/download/ 是 Sub-Store 的公开下载路径（不带 /api 前缀，VPS 版也如此生成），
+            // 必须排除在静态托管之外，否则会被 SPA 回退逻辑吞掉、返回 index.html 而非订阅内容。
+            if (serveStatic && request.method === 'GET' && !pathname.startsWith('/api/') && !pathname.startsWith('/share/') && !pathname.startsWith('/download/')) {
                 // 请求没带密码前缀 → 返回前端页面壳（无害，不含数据）
                 const hasPrefix = backendPath && (pathname === backendPath || pathname.startsWith(backendPath + '/'));
                 if (!hasPrefix) {
