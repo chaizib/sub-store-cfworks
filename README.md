@@ -42,17 +42,19 @@
 
 ## 部署思路（先看明白）
 
-本项目采用**「手动部署一次，之后全自动更新」**的模式：
+本项目采用**「配置一次，全自动部署 + 全自动更新」**的模式：
 
-1. **首次手动部署**：你在 Cloudflare 控制台手动创建 Worker、粘贴代码、绑定 KV、设置密码。这一步一次性完成，之后不再重复。
-2. **之后全自动更新**：上游 Sub-Store 前后端一更新，GitHub Actions 自动重新构建并自动部署到你的 Worker，你**无需任何操作**。KV 数据、鉴权密码（Secret）都不受影响。
-3. **域名自助可选**：绑定自定义域名是可选步骤，由你自行决定绑不绑，自动更新流程不会碰你的域名。
+1. **配置一次**：你只需在 GitHub 仓库配置好几个 Secret（Cloudflare Token、账号 ID、KV ID），并手动触发一次构建。
+2. **全自动部署**：首次触发构建时，GitHub Actions 会自动创建 Worker、上传代码（含脚本引擎 wasm）、绑定 KV，全程无需你碰 Cloudflare 控制台。
+3. **密码手动设一次**：鉴权密码出于安全考虑，由你在 Cloudflare 控制台手动设置一次（密码完全不经 GitHub，之后永久有效）。
+4. **全自动更新**：之后上游 Sub-Store 前后端一更新，自动重新构建并自动部署，你**无需任何操作**。KV 数据、鉴权密码都不受影响。
+5. **域名自助可选**：绑定自定义域名是可选步骤，由你自行决定绑不绑，自动更新流程不会碰你的域名。
 
-> **自动更新需要什么？** 自动部署需要你把 Cloudflare 的 API Token 配置到 GitHub 仓库的 Secrets 中（仅用于你自己 fork 的仓库，见下文「配置自动更新」）。**本仓库源代码里不包含任何 Token、KV ID、密码等敏感信息，全部通过 Secrets 注入，安全可控。** 如果你不想启用自动更新，也可以只用「下载产物 + 手动粘贴」的方式，详见「手动更新（备选）」章节。
+> **本仓库源代码里不包含任何 Token、KV ID、密码等敏感信息**。Token、KV ID 通过 GitHub Secrets 注入；密码完全不经 GitHub，由你在 Cloudflare 控制台手动设置。
 
 ---
 
-## 部署步骤（全程浏览器操作，约 10 分钟）
+## 部署步骤（全程浏览器操作，约 5 分钟）
 
 ### 前置准备（一次性）
 
@@ -63,63 +65,67 @@
 
 点击右上角 **Fork** 按钮，把本仓库复制到你的账号下。
 
-### 第二步：触发构建，下载产物
+### 第二步：创建 KV 命名空间，拿到 KV ID
+
+1. 打开 <https://dash.cloudflare.com> → 左侧 **Workers & Pages** → 顶部切换到 **KV** 标签页
+2. 点击 **创建命名空间**，名称填 `SUB_STORE_DATA`（区分大小写），创建
+3. 记下这个命名空间的 **ID**（32 位十六进制字符串），下一步要用
+
+> KV 用于存储你的订阅数据。这一步只需做一次。
+
+### 第三步：创建 API Token，拿到 Account ID
+
+1. 打开 <https://dash.cloudflare.com> → 右上角头像 → **My Profile** → **API Tokens** → **Create Token**
+2. 选择模板 **Edit Cloudflare Workers**
+3. Account Resources 选你的账号，Zone Resources 选 All zones（或你的域名）
+4. 点 **Continue to summary** → **Create Token**，复制生成的 token（只显示一次，先存好）
+5. **Account ID**：Cloudflare 控制台首页右下角「API」区域，32 位十六进制字符串
+
+> ⚠️ 这个 token 相当于「自动部署的钥匙」，只填进你自己 fork 仓库的 Secrets，**不要**写进任何代码或提交到仓库。
+
+### 第四步：在 GitHub 配置 Secrets
+
+进入你的 fork 仓库 → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**，依次添加以下 **3 个** Secret：
+
+| Secret 名称 | 值 | 说明 |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | 第三步的 API Token | 自动部署凭证 |
+| `CLOUDFLARE_ACCOUNT_ID` | 第三步的 Account ID | 定位你的账号 |
+| `SUB_STORE_DATA_KV_ID` | 第二步的 KV ID | 绑定订阅数据存储 |
+
+> 鉴权密码**不放在这里**，见第五步「设置密码」。
+
+### 第五步：触发构建（自动完成部署）
 
 1. 进入你的 fork 仓库 → **Actions** 标签页
 2. 左侧找到 **Build Worker** 工作流 → 点 **Run workflow** → **Run workflow**
 3. 等待约 3-5 分钟，构建完成（绿色 ✅）
-4. 点进这次运行，滚动到页面底部 **Artifacts** 区域，下载 **sub-store-cfworks-worker**
-5. 解压，得到 `worker.js`（和 `quickjs.wasm`、`worker.js.map`）
 
-> `worker.js` 是核心产物，已包含前后端全部代码。`quickjs.wasm` 是脚本引擎的依赖文件，需一并上传。
+构建完成后，GitHub Actions 已自动为你完成：**创建 Worker → 上传代码（含脚本引擎 wasm）→ 绑定 KV**。你不需要再手动粘贴任何代码。
 
-### 第三步：在 Cloudflare 创建 Worker
+> 脚本执行引擎（`quickjs.wasm`）也会自动上传，脚本功能开箱即用，无需任何额外操作。
 
-1. 打开 <https://dash.cloudflare.com>，登录你的 Cloudflare 账号
-2. 左侧导航栏点击 **Workers & Pages**，进入后点击右上角 **创建** → **创建 Worker**
-3. 名称按你喜好填写（如 `sub-store`），点击底部的 **部署** 按钮（这一步会先部署一个默认的 Hello World 模板，稍后再替换成我们的代码）
-4. 部署完成后，点击页面右上角的 **编辑代码** 按钮，进入在线代码编辑器
-5. 在编辑器里 **全选（Ctrl+A）删除** 默认的示例代码
-6. 打开你刚解压得到的 `worker.js` 文件，**全选复制**其全部内容，粘贴到编辑器中
-7. 点击右上角 **部署** 按钮保存
-
-> 注意：`worker.js` 是核心产物，已包含前后端全部代码。`quickjs.wasm` 是脚本引擎依赖，暂不需要手动粘贴——它会在下一步通过"上传模块"的方式一并处理（详见下方「补充：上传 wasm 模块」）。
-
-### 补充：上传 quickjs.wasm 模块
-
-`worker.js` 内部通过相对路径引用了 `quickjs.wasm`（脚本执行引擎），需要一并上传，否则用到脚本功能时会报错。Cloudflare 控制台目前对单文件粘贴最友好，wasm 模块推荐两种方式之一：
-
-- **方式 A（推荐，零命令行）**：如果你对脚本引擎功能无需求，可以在 Cloudflare 控制台的 **变量** 里，把 `SCRIPT_ENGINE` 设为 `disabled`，即可跳过 wasm 上传，仅粘贴 `worker.js` 即可正常使用（不影响订阅转换、下载、分享等核心功能）。
-- **方式 B（需要 wasm 的完整功能）**：请参考「本地开发（进阶）」章节，使用 `wrangler deploy` 命令部署，wrangler 会自动处理 `quickjs.wasm` 的多模块上传。
-
-### 第四步：绑定 KV 命名空间（存储订阅数据）
-
-1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 顶部切换到 **KV** 标签页
-2. 点击 **创建命名空间**，名称**必须**填写 `SUB_STORE_DATA`（区分大小写），点击创建
-3. 回到你的 Worker 页面 → 点击 **设置** → 找到 **绑定** 区域 → 点击 **添加**
-4. 绑定类型选择 **KV 命名空间**，变量名填写 `SUB_STORE_DATA`，在下拉框里选中你刚创建的命名空间，保存
-
-### 第五步：设置鉴权密码（强烈建议）
+### 第六步：设置鉴权密码（强烈建议，手动一次）
 
 > ⚠️ 不设密码的话，任何人只要知道你的 Worker 地址，就能管理你的订阅数据！
 
-1. 回到你的 Worker 页面 → **设置** → 找到 **变量和机密** 区域 → 点击 **添加**
-2. 类型选择 **机密（Secret）**，名称填写 `SUB_STORE_FRONTEND_BACKEND_PATH`
-3. 值填写 `/你自定义的一串密码`（**必须以 `/` 开头**），例如 `/mySecret123`
-4. 点击保存后，**重新部署一次**（回到代码编辑器 → 直接点 **部署**）让密码生效
+1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击你的 Worker 名称进入详情页
+2. 点击 **设置** → **变量和机密** → **添加**
+3. 类型选择 **机密（Secret）**，名称填 `SUB_STORE_FRONTEND_BACKEND_PATH`
+4. 值填 `/你自定义的一串密码`（**必须以 `/` 开头**），例如 `/mySecret123`
+5. 保存后，回到代码编辑器点一次 **部署**（或重新触发一次 Actions）让密码生效
 
-### 第六步：（可选）绑定自定义域名
+> 密码完全不经 GitHub，只存在你的 Cloudflare 账号里。设置一次后永久有效，之后自动更新不会覆盖它。
+
+### 第七步：（可选）绑定自定义域名
 
 1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击你的 Worker 名称进入详情页
-2. 点击 **设置** → 找到 **域和路由** → 点击 **添加**
-3. 选择 **自定义域**，输入你的域名（如 `substore.example.com`），Cloudflare 会自动创建对应的 DNS 记录
-4. 确保该域名的 SSL/TLS 加密模式为 **Full**（Cloudflare 首页 → 点击你的域名 → **SSL/TLS** → **概述** → 加密模式选「完全（Full）」）
+2. 点击 **设置** → **域和路由** → **添加** → 选择 **自定义域**，输入你的域名（如 `substore.example.com`），Cloudflare 会自动创建对应的 DNS 记录
+3. 确保该域名的 SSL/TLS 加密模式为 **Full**（Cloudflare 首页 → 点击你的域名 → **SSL/TLS** → **概述** → 加密模式选「完全（Full）」）
 
-> 不绑自定义域名也能用，直接用默认的 `https://你的worker名.你的用户名.workers.dev` 即可。
->
-> 关于**域名托管**：要绑定自定义域名，该域名的 DNS 必须已托管在 Cloudflare（即域名的 NS 记录指向 Cloudflare）。如果你的域名不在 Cloudflare 上，需要先在 Cloudflare 里「添加站点」并完成 NS 切换。
+> 不绑自定义域名也能用，直接用默认的 `https://你的worker名.你的用户名.workers.dev` 即可。关于**域名托管**：要绑定自定义域名，该域名的 DNS 必须已托管在 Cloudflare（即域名的 NS 记录指向 Cloudflare）。若还没有，先在 Cloudflare 里「添加站点」并完成 NS 切换。
 
-### 第七步：访问使用
+### 第八步：访问使用
 
 采用 **Sub-Store 官方标准的 `?api=` 连接方式**，密码路径就是鉴权手段。访问时在 URL 里显式指定带密码的后端地址：
 
@@ -152,43 +158,9 @@ https://substore.example.com/?api=https://substore.example.com/mySecret123
 | **Sync Upstream** | 检测 Sub-Store 后端/前端上游是否有新版本 | 每天 UTC 16:20（北京 00:20） |
 | **Build Worker** | 拉取最新上游源码，重新构建并自动部署 | 上游有更新时自动触发，或每天 UTC 16:30 |
 
-也就是说：**上游 Sub-Store 一更新，你的仓库会自动构建出最新产物，并自动部署到 Cloudflare Workers**，你无需任何操作。KV 数据、鉴权密码（Secret）都不受影响。
+也就是说：**上游 Sub-Store 一更新，你的仓库会自动构建出最新产物，并自动部署到 Cloudflare Workers**，你无需任何操作。KV 数据、鉴权密码都不受影响。
 
 > 如果上游更新与你的自定义修改冲突，构建会跳过并保留告警，不会冲掉你的数据。
-
----
-
-## 配置自动更新（启用「上游更新即自动部署」）
-
-> 这是可选的进阶功能。启用后，上游更新会自动部署到你的 Worker，无需手动重新下载粘贴。
-
-### 需要准备 3 个 Secrets
-
-进入你的 fork 仓库 → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**，依次添加：
-
-| Secret 名称 | 值 | 说明 |
-| --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | 你的 Cloudflare API Token | 需有 Workers 部署（Edit）权限 |
-| `CLOUDFLARE_ACCOUNT_ID` | 你的 Cloudflare 账号 ID | 登录后侧边栏底部，32 位十六进制字符串 |
-| `SUB_STORE_DATA_KV_ID` | 你的 KV 命名空间 ID | 见下方「如何获取 KV ID」 |
-
-### 如何获取 API Token（有 Workers 权限）
-
-1. 打开 <https://dash.cloudflare.com> → 右上角头像 → **My Profile** → **API Tokens** → **Create Token**
-2. 选择模板 **Edit Cloudflare Workers**（或自定义权限：Account → Workers Scripts → Edit）
-3. Account Resources 选你的账号，Zone Resources 选你的域名（或 All zones）
-4. 点 **Continue to summary** → **Create Token**，复制生成的 token
-
-> ⚠️ 这个 token 相当于「自动部署的钥匙」，只填进你自己 fork 仓库的 Secrets，**不要**写进任何代码或提交到仓库。
-
-### 如何获取 Account ID 和 KV ID
-
-- **Account ID**：Cloudflare 控制台首页，右下角「API」区域，或任一域名 Overview 页右下角，32 位十六进制字符串。
-- **KV ID**：Cloudflare → **Workers & Pages** → 顶部 **KV** 标签页 → 找到 `SUB_STORE_DATA` 命名空间 → 右侧的 ID（32 位十六进制字符串）。
-
-### 配置完成后
-
-之后上游 Sub-Store 更新时，`Sync Upstream` 会检测到 → 触发 `Build Worker` → 自动构建并部署到你的 Worker。你可以在 **Actions** 页查看每次自动部署的结果。
 
 ---
 
@@ -199,6 +171,8 @@ https://substore.example.com/?api=https://substore.example.com/mySecret123
 1. 进入仓库 **Actions** 页 → 找到 **Build Worker** 工作流 → **Run workflow** 手动触发构建
 2. 等待构建完成，到 run 页面底部 **Artifacts** 区下载 `sub-store-cfworks-worker`
 3. 解压得到 `worker.js`（和 `quickjs.wasm`），粘贴到 Cloudflare 覆盖旧代码即可完成升级（KV 数据、密码都不受影响）
+
+> 注意：手动粘贴方式下，`quickjs.wasm` 无法通过控制台单独上传，脚本功能可能不可用。如需完整功能，请走「配置 Secrets 全自动部署」的主流程。
 
 ---
 

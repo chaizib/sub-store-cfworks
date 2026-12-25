@@ -98,4 +98,4 @@ jobs:
           echo "构建产物已打包为 artifact，并已自动部署到 Cloudflare Workers。" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- artifact：本 run 页面底部 Artifacts 区 \`sub-store-cfworks-worker\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- KV 数据与密码 Secret 均不受影响（wrangler deploy 不会覆盖已存在的 Secret）" >> "$GITHUB_STEP_SUMMARY"
+          echo "- KV 数据不受影响；鉴权密码需在 Cloudflare 控制台手动设置一次（见 README）" >> "$GITHUB_STEP_SUMMARY"
