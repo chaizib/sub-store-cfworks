@@ -76,11 +76,13 @@
 ### 第三步：创建 API Token，拿到 Account ID
 
 1. 打开 <https://dash.cloudflare.com> → 右上角头像 → **My Profile** → **API Tokens** → **Create Token**
-2. 选择模板 **Edit Cloudflare Workers**
+2. 选择模板 **Edit Cloudflare Workers**（该模板已包含 `Workers Scripts: Write` 与 `Workers KV Storage: Write` 权限）
 3. Account Resources 选你的账号，Zone Resources 选 All zones（或你的域名）
 4. 点 **Continue to summary** → **Create Token**，复制生成的 token（只显示一次，先存好）
 5. **Account ID**：Cloudflare 控制台首页右下角「API」区域，32 位十六进制字符串
 
+> ⚠️ **权限必须包含 `Workers Scripts` 的写入（Write）权限**，否则自动部署会失败（报权限不足）。不要用只有 DNS 权限的 token。
+>
 > ⚠️ 这个 token 相当于「自动部署的钥匙」，只填进你自己 fork 仓库的 Secrets，**不要**写进任何代码或提交到仓库。
 
 ### 第四步：在 GitHub 配置 Secrets
@@ -101,15 +103,17 @@
 2. 左侧找到 **Build Worker** 工作流 → 点 **Run workflow** → **Run workflow**
 3. 等待约 3-5 分钟，构建完成（绿色 ✅）
 
-构建完成后，GitHub Actions 已自动为你完成：**创建 Worker → 上传代码（含脚本引擎 wasm）→ 绑定 KV**。你不需要再手动粘贴任何代码。
+构建完成后，GitHub Actions 已自动为你完成：**创建 Worker → 上传代码（含脚本引擎 wasm）→ 绑定 KV**。你不需要再手动粘贴任何代码，也不需要手动创建 Worker。
 
+> **Worker 名称是固定的 `sub-store-cfworks`**（由 `wrangler.toml` 中的 `name` 决定）。首次构建会自动创建这个 Worker，你只需记住这个名字即可，后续步骤都在 Cloudflare 里找它。
+>
 > 脚本执行引擎（`quickjs.wasm`）也会自动上传，脚本功能开箱即用，无需任何额外操作。
 
 ### 第六步：设置鉴权密码（强烈建议，手动一次）
 
 > ⚠️ 不设密码的话，任何人只要知道你的 Worker 地址，就能管理你的订阅数据！
 
-1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击你的 Worker 名称进入详情页
+1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击名为 **`sub-store-cfworks`** 的 Worker 进入详情页
 2. 点击 **设置** → **变量和机密** → **添加**
 3. 类型选择 **机密（Secret）**，名称填 `SUB_STORE_FRONTEND_BACKEND_PATH`
 4. 值填 `/你自定义的一串密码`（**必须以 `/` 开头**），例如 `/mySecret123`
@@ -119,18 +123,18 @@
 
 ### 第七步：（可选）绑定自定义域名
 
-1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击你的 Worker 名称进入详情页
+1. 在 Cloudflare 左侧导航栏点击 **Workers & Pages** → 点击名为 **`sub-store-cfworks`** 的 Worker 进入详情页
 2. 点击 **设置** → **域和路由** → **添加** → 选择 **自定义域**，输入你的域名（如 `substore.example.com`），Cloudflare 会自动创建对应的 DNS 记录
 3. 确保该域名的 SSL/TLS 加密模式为 **Full**（Cloudflare 首页 → 点击你的域名 → **SSL/TLS** → **概述** → 加密模式选「完全（Full）」）
 
-> 不绑自定义域名也能用，直接用默认的 `https://你的worker名.你的用户名.workers.dev` 即可。关于**域名托管**：要绑定自定义域名，该域名的 DNS 必须已托管在 Cloudflare（即域名的 NS 记录指向 Cloudflare）。若还没有，先在 Cloudflare 里「添加站点」并完成 NS 切换。
+> 不绑自定义域名也能用，直接用默认的 `https://sub-store-cfworks.你的用户名.workers.dev` 即可。关于**域名托管**：要绑定自定义域名，该域名的 DNS 必须已托管在 Cloudflare（即域名的 NS 记录指向 Cloudflare）。若还没有，先在 Cloudflare 里「添加站点」并完成 NS 切换。
 
 ### 第八步：访问使用
 
 采用 **Sub-Store 官方标准的 `?api=` 连接方式**，密码路径就是鉴权手段。访问时在 URL 里显式指定带密码的后端地址：
 
 ```
-https://你的worker名.你的用户名.workers.dev/?api=https://你的worker名.你的用户名.workers.dev/你的密码
+https://sub-store-cfworks.你的用户名.workers.dev/?api=https://sub-store-cfworks.你的用户名.workers.dev/你的密码
 ```
 
 或自定义域名：
