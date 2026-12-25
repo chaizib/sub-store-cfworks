@@ -4,11 +4,11 @@ compatibility_date = "2026-10-20"
 compatibility_flags = ["nodejs_compat"]
 
 # ============ KV 命名空间 ============
-# 部署时执行: npx wrangler kv namespace create SUB_STORE_DATA
-# 把返回的 id 填到下面（或用 GitHub Actions 自动创建，见 README）
+# id 通过环境变量 SUB_STORE_DATA_KV_ID 注入（GitHub Actions Secrets / 本地 export）。
+# 这样 KV id 不落盘、不进仓库。本地部署：export SUB_STORE_DATA_KV_ID=你的KV_ID
 [[kv_namespaces]]
 binding = "SUB_STORE_DATA"
-id = "你的KV_ID"
+id = "${SUB_STORE_DATA_KV_ID}"
 
 # ============ 定时同步（Cron）============
 # 每 4 小时第 30 分钟执行一次（UTC），同步 artifacts 到 Gist

@@ -21,6 +21,11 @@ jobs:
     permissions:
       contents: read
 
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SUB_STORE_DATA_KV_ID: ${{ secrets.SUB_STORE_DATA_KV_ID }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -75,10 +80,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: 部署到 Cloudflare Workers（自动更新）
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          # KV 命名空间 id 通过环境变量注入，wrangler.toml 里用 ${SUB_STORE_DATA_KV_ID} 占位
+        env:
+          SUB_STORE_DATA_KV_ID: ${{ secrets.SUB_STORE_DATA_KV_ID }}
+
       - name: 汇总
         if: always()
         run: |
           echo "## 构建结果" >> "$GITHUB_STEP_SUMMARY"
-          echo "构建产物已打包为 artifact，请到本 run 页面底部的 Artifacts 区下载 \`sub-store-cfworks-worker\`。" >> "$GITHUB_STEP_SUMMARY"
+          echo "构建产物已打包为 artifact，并已自动部署到 Cloudflare Workers。" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "下载后解压得到 \`worker.js\`，按 README 的「部署」章节上传到 Cloudflare Workers 即可。" >> "$GITHUB_STEP_SUMMARY"
+          echo "- artifact：本 run 页面底部 Artifacts 区 \`sub-store-cfworks-worker\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- KV 数据与密码 Secret 均不受影响（wrangler deploy 不会覆盖已存在的 Secret）" >> "$GITHUB_STEP_SUMMARY"
