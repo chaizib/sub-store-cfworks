@@ -35,7 +35,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -81,13 +81,14 @@ jobs:
           retention-days: 30
 
       - name: 部署到 Cloudflare Workers（自动更新）
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
-          # KV 命名空间 id 通过环境变量注入，wrangler.toml 里用 ${SUB_STORE_DATA_KV_ID} 占位
+        run: |
+          # 用 Secret 中的 KV ID 替换 wrangler.toml 里的占位符，避免依赖 wrangler 版本的环境变量插值特性
+          sed -i "s|\${SUB_STORE_DATA_KV_ID}|${SUB_STORE_DATA_KV_ID}|g" wrangler.toml
+          echo "KV 绑定: $(grep -A1 'SUB_STORE_DATA' wrangler.toml | grep id)"
+          npx wrangler deploy
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUB_STORE_DATA_KV_ID: ${{ secrets.SUB_STORE_DATA_KV_ID }}
 
       - name: 汇总
