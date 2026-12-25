@@ -1,0 +1,84 @@
+name: Build Worker
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每天 UTC 16:30 = 北京 00:30，自动构建最新产物
+    - cron: '30 16 * * *'
+  push:
+    branches: [main]
+
+concurrency:
+  group: build-cfworks
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pnpm-store
+          key: pnpm-store-${{ runner.os }}
+
+      - name: 准备上游源码 + 构建前端
+        run: bash scripts/prepare.sh
+
+      - name: 安装后端依赖
+        run: npm install --no-package-lock
+
+      - name: 构建 Worker（esbuild 打包）
+        run: npm run build
+
+      - name: 校验产物
+        run: |
+          echo "=== 构建产物 ==="
+          ls -lh dist/
+          echo ""
+          if [ ! -f dist/worker.js ]; then
+            echo "❌ 未找到 dist/worker.js，构建失败"
+            exit 1
+          fi
+          echo "✅ dist/worker.js 构建成功"
+
+      - name: 上传构建产物（供下载）
+        uses: actions/upload-artifact@v4
+        with:
+          name: sub-store-cfworks-worker
+          path: |
+            dist/worker.js
+            dist/quickjs.wasm
+            dist/worker.js.map
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 汇总
+        if: always()
+        run: |
+          echo "## 构建结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "构建产物已打包为 artifact，请到本 run 页面底部的 Artifacts 区下载 \`sub-store-cfworks-worker\`。" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "下载后解压得到 \`worker.js\`，按 README 的「部署」章节上传到 Cloudflare Workers 即可。" >> "$GITHUB_STEP_SUMMARY"

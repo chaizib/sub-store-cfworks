@@ -1,0 +1,25 @@
+name = "sub-store-cfworks"
+main = "dist/worker.js"
+compatibility_date = "2026-10-20"
+compatibility_flags = ["nodejs_compat"]
+
+# ============ KV 命名空间 ============
+# 部署时执行: npx wrangler kv namespace create SUB_STORE_DATA
+# 把返回的 id 填到下面（或用 GitHub Actions 自动创建，见 README）
+[[kv_namespaces]]
+binding = "SUB_STORE_DATA"
+id = "你的KV_ID"
+
+# ============ 定时同步（Cron）============
+[triggers]
+crons = ["30 */4 * * *"]
+
+# ============ 环境变量 ============
+[vars]
+SUB_STORE_BACKEND_SYNC_CRON = "30 */4 * * *"
+SCRIPT_ENGINE = "quickjs"
+SUB_STORE_BACKEND_CUSTOM_NAME = "Workers"
+SUB_STORE_BACKEND_CUSTOM_ICON = "https://cdn.jsdelivr.net/gh/chaizib/sub-store-cfworks@main/png/cloudflare.png"
+SERVE_FRONTEND = "true"
+
+# ============ 鉴权密码请用 Secret，勿明文写入 ============

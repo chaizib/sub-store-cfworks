@@ -1,0 +1,43 @@
+{
+  "name": "sub-store-cfworks",
+  "version": "1.0.0",
+  "description": "Sub-Store 前后端合并的 Cloudflare Workers 一体化部署方案（脱离 ios151 原仓库，跟随上游无痛更新）",
+  "private": true,
+  "scripts": {
+    "build": "node esbuild.js",
+    "build:frontend": "node scripts/build-frontend.mjs",
+    "build:all": "node scripts/build-frontend.mjs && node esbuild.js",
+    "test": "mocha \"src/test/**/*.spec.js\" --require @babel/register --recursive",
+    "dev": "wrangler dev",
+    "deploy": "npm run build:all && wrangler deploy",
+    "rotate-secret": "powershell -ExecutionPolicy Bypass -File scripts/rotate-secret.ps1",
+    "rotate-secret:sh": "bash scripts/rotate-secret.sh"
+  },
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
+    "@noble/hashes": "2.2.0",
+    "age-encryption": "^0.3.0",
+    "buffer": "^6.0.3",
+    "dns-packet": "^5.6.1",
+    "ip-address": "^10.3.1",
+    "js-base64": "^3.7.2",
+    "json5": "^2.2.3",
+    "jsrsasign": "^11.1.0",
+    "lodash": "^4.17.21",
+    "ms": "^2.1.3",
+    "nanoid": "^3.3.3",
+    "peggy": "^2.0.1",
+    "quickjs-emscripten": "^0.32.0",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.18.0",
+    "@babel/preset-env": "^7.18.0",
+    "@babel/register": "^7.17.7",
+    "babel-plugin-module-resolver": "^5.0.3",
+    "chai": "^4.3.6",
+    "esbuild": "^0.19.8",
+    "mocha": "^11.7.5",
+    "wrangler": "^4.129.0"
+  }
+}

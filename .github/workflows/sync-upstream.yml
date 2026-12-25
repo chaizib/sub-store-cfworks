@@ -1,0 +1,100 @@
+name: Sync Upstream
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每天 UTC 16:20（早于 deploy 的 16:30），检测上游是否有更新
+    - cron: '20 16 * * *'
+
+concurrency:
+  group: sync-upstream-cfworkers
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 检测上游 Sub-Store 后端更新
+        id: backend
+        run: |
+          UPSTREAM_SHA=$(git ls-remote https://github.com/sub-store-org/Sub-Store.git HEAD | cut -f1)
+          echo "上游后端 SHA: $UPSTREAM_SHA"
+          LOCAL_SHA=""
+          if [ -f .upstream-sha ]; then
+            LOCAL_SHA=$(cat .upstream-sha)
+          fi
+          echo "本地记录 SHA: $LOCAL_SHA"
+          echo "sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$UPSTREAM_SHA" != "$LOCAL_SHA" ]; then
+            echo "有更新，触发重新构建部署"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "后端无更新"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 检测上游前端更新
+        id: frontend
+        run: |
+          UPSTREAM_FE_SHA=$(git ls-remote https://github.com/sub-store-org/Sub-Store-Front-End.git HEAD | cut -f1)
+          echo "上游前端 SHA: $UPSTREAM_FE_SHA"
+          LOCAL_FE_SHA=""
+          if [ -f .upstream-fe-sha ]; then
+            LOCAL_FE_SHA=$(cat .upstream-fe-sha)
+          fi
+          echo "本地记录前端 SHA: $LOCAL_FE_SHA"
+          echo "sha=$UPSTREAM_FE_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$UPSTREAM_FE_SHA" != "$LOCAL_FE_SHA" ]; then
+            echo "前端有更新，触发重新构建"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "前端无更新"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 更新 SHA 记录并提交
+        if: steps.backend.outputs.changed == 'true' || steps.frontend.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ "${{ steps.backend.outputs.changed }}" = "true" ]; then
+            echo "${{ steps.backend.outputs.sha }}" > .upstream-sha
+          fi
+          if [ "${{ steps.frontend.outputs.changed }}" = "true" ]; then
+            echo "${{ steps.frontend.outputs.sha }}" > .upstream-fe-sha
+          fi
+          git add .upstream-sha .upstream-fe-sha
+          git commit -m "chore: 记录上游 SHA（后端 ${{ steps.backend.outputs.sha }} / 前端 ${{ steps.frontend.outputs.sha }}）" || echo "无变化"
+          git push || echo "推送失败（可能无权限，忽略）"
+
+      - name: 触发构建工作流
+        if: steps.backend.outputs.changed == 'true' || steps.frontend.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'build.yml',
+              ref: 'main',
+            });
+            console.log('已触发构建工作流');
+
+      - name: 汇总
+        if: always()
+        run: |
+          echo "## 上游同步检测结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 后端 Sub-Store: ${{ steps.backend.outputs.changed == 'true' && '有更新' || '无更新' }} (${{ steps.backend.outputs.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 前端 Sub-Store-Front-End: ${{ steps.frontend.outputs.changed == 'true' && '有更新' || '无更新' }} (${{ steps.frontend.outputs.sha }})" >> "$GITHUB_STEP_SUMMARY"
